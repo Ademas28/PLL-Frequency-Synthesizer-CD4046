@@ -1,0 +1,27 @@
+# KiCad
+.history/
+*.lck
+*.kicad_prl
+*-backups/
+fp-info-cache
+*.rpt
+# LTspice hasil simulasi (besar, bisa dibuat ulang)
+*.raw
+*.db
+*.log
+*.op.raw
+# Python
+__pycache__/
+# file kerja autorouter (PCB dirute manual)
+KiCad_PLL/router.py
+KiCad_PLL/pcb_finish.py
+KiCad_PLL/preview.py
+KiCad_PLL/fpsize.py
+KiCad_PLL/pcb_build.py
+KiCad_PLL/placement.py
+KiCad_PLL/tracks.json
+KiCad_PLL/pads.json
+KiCad_PLL/*gerber*
+KiCad_PLL/PCB_pdf/
+# dokumen tugas dari dosen
+Team-based Project*.pdf

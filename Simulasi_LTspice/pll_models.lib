@@ -1,0 +1,112 @@
+* ==========================================================================
+* pll_models.lib  -  Model perilaku (behavioral) IC CMOS seri 4000
+* Kelompok 3 PSEA - Frequency Synthesizer dengan PLL
+*
+* Urutan pin subckt = urutan pin fisik IC (pin 1 .. pin 16), sehingga
+* schematic LTspice dan KiCad memakai nomor pin yang sama.
+* Model ini untuk VDD = 5 V (parameter VH). Bukan model pabrikan:
+* dibuat dari persamaan desain di datasheet CD4046B / CD4017B.
+* ==========================================================================
+
+* --------------------------------------------------------------------------
+* CD4046B  Micropower Phase-Locked Loop
+*  1 PCP     Phase pulses (tinggi saat PC2 tidak sedang mengoreksi = lock)
+*  2 PC1O    Phase comparator I out (XOR)
+*  3 COMPIN  Comparator input (dari pembagi N)
+*  4 VCOOUT  VCO output
+*  5 INH     Inhibit (aktif tinggi)
+*  6 C1A     Kapasitor timing VCO
+*  7 C1B     Kapasitor timing VCO
+*  8 VSS
+*  9 VCOIN   Tegangan kontrol VCO
+* 10 SFOUT   Source follower out (tidak dimodelkan)
+* 11 R1      Resistor R1 (menentukan rentang frekuensi)
+* 12 R2      Resistor R2 (menentukan offset / fmin)
+* 13 PC2O    Phase comparator II out (tri-state, phase-frequency detector)
+* 14 SIGIN   Signal input (referensi)
+* 15 ZEN     Zener internal (tidak dimodelkan)
+* 16 VDD
+*
+* VCO mengikuti persamaan datasheet CD4046B (dengan offset R2):
+*   f = [ Vin/R1 + VDD/R2 ] / [ (C1+32p) * VDD ]
+*   fmin = 1/(R2(C1+32p))   ;   fmax = fmin + 1/(R1(C1+32p))
+* Dibuat sebagai osilator relaksasi sungguhan: arus pin 11 + pin 12
+* mengisi/mengosongkan C1 eksternal bergantian antara +-VDD/4.
+* --------------------------------------------------------------------------
+.subckt CD4046 PCP PC1O COMPIN VCOOUT INH C1A C1B VSS VCOIN SFOUT R1 R2 PC2O SIGIN ZEN VDD
+.param VH=5
+* ---- Phase Comparator II (PFD: 2 flip-flop D + reset AND) ----
+A1 VDD 0 SIGIN 0 RST nU QU 0 DFLOP Vhigh={VH} Td=20n Trise=10n
+A2 VDD 0 COMPIN 0 RST nD QD 0 DFLOP Vhigh={VH} Td=20n Trise=10n
+A3 QU QD 0 0 0 nR RST 0 AND Vhigh={VH} Td=40n Trise=10n
+* output tri-state: P-MOS ke VDD saat UP, N-MOS ke VSS saat DOWN
+S1 VDD PC2O QU 0 SWPC2
+S2 PC2O VSS QD 0 SWPC2
+.model SWPC2 SW(Ron=400 Roff=10G Vt=2.5 Vh=-0.5)
+* ---- Phase Comparator I (XOR) ----
+B1 pc1i VSS V=if(xor(V(SIGIN,VSS)>V(VDD,VSS)/2, V(COMPIN,VSS)>V(VDD,VSS)/2), V(VDD,VSS), 0)
+R11 pc1i PC1O 500
+* ---- Phase pulses (tinggi bila tidak ada pulsa koreksi) ----
+B2 pcpi VSS V=if((V(QU)>2.5) | (V(QD)>2.5), 0, V(VDD,VSS))
+R12 pcpi PCP 1k
+* ---- VCO ----
+* pin 11 dipaksa = Vin (dibatasi 0..VDD), arusnya = Vin/R1
+B3 n1 VSS V=limit(V(VCOIN,VSS), 0, V(VDD,VSS))
+V1 n1 R1 0
+* pin 12 dipaksa = VDD, arusnya = VDD/R2 (arus offset)
+B4 n2 VSS V=V(VDD,VSS)
+V2 n2 R2 0
+* kapasitansi internal 32 pF
+Cint C1A C1B 32p
+* sumber arus pengisi kapasitor, arah ditentukan schmitt
+B5 C1B C1A I=(max(I(V1),0)+max(I(V2),0)) * (1 - 2*V(QS)/{VH}) * (V(INH,VSS) < V(VDD,VSS)/2)
+E1 vd 0 C1A C1B 1
+A4 vd 0 0 0 0 nQS QS 0 SCHMITT Vt=0 Vh={VH/4} Vhigh={VH} Trise=10n
+B6 vo VSS V=V(QS)*V(VDD,VSS)/{VH}
+R13 vo VCOOUT 200
+* ---- jalur DC untuk node yang tidak dimodelkan / input ----
+Rc1 C1A VSS 1G
+Rc2 C1B VSS 1G
+Rin1 VCOIN VSS 1T
+Rin2 SIGIN VSS 1G
+Rin3 COMPIN VSS 1G
+Rin4 INH VSS 1G
+Rnc1 SFOUT VSS 100Meg
+Rnc2 ZEN VSS 100Meg
+.ends CD4046
+
+* --------------------------------------------------------------------------
+* CD4017B  Decade counter / divider, 10 output terdekode
+*  1 Q5  2 Q1  3 Q0  4 Q2  5 Q6  6 Q7  7 Q3  8 VSS
+*  9 Q8 10 Q4 11 Q9 12 CO 13 CINH 14 CLK 15 RST 16 VDD
+* Struktur internal = Johnson counter 5 tahap (sama seperti IC aslinya),
+* clock aktif tepi naik saat CINH rendah, RESET asinkron aktif tinggi.
+* --------------------------------------------------------------------------
+.subckt CD4017 Q5 Q1 Q0 Q2 Q6 Q7 Q3 VSS Q8 Q4 Q9 CO CINH CLK RST VDD
+.param VH=5
+.param TD=60n
+Ainh CINH 0 0 0 0 nINH xINH 0 BUF Vhigh={VH} Td=10n Trise=10n
+Ack CLK nINH 0 0 0 nCK CKG 0 AND Vhigh={VH} Td=20n Trise=10n
+Arst RST 0 0 0 0 nRS RS 0 BUF Vhigh={VH} Td=10n Trise=10n
+* Johnson counter A->B->C->D->E, D_A = /E
+AFA nE 0 CKG 0 RS nA QA 0 DFLOP Vhigh={VH} Td={TD} Trise=10n
+AFB QA 0 CKG 0 RS nB QB 0 DFLOP Vhigh={VH} Td={TD} Trise=10n
+AFC QB 0 CKG 0 RS nC QC 0 DFLOP Vhigh={VH} Td={TD} Trise=10n
+AFD QC 0 CKG 0 RS nDD QDD 0 DFLOP Vhigh={VH} Td={TD} Trise=10n
+AFE QDD 0 CKG 0 RS nE QE 0 DFLOP Vhigh={VH} Td={TD} Trise=10n
+* dekoder 2-input (output Rout 300 ohm ~ CMOS 5 V)
+AD0 nA nE 0 0 0 x0 Q0 0 AND Vhigh={VH} Td=30n Trise=10n Rout=300
+AD1 QA nB 0 0 0 x1 Q1 0 AND Vhigh={VH} Td=30n Trise=10n Rout=300
+AD2 QB nC 0 0 0 x2 Q2 0 AND Vhigh={VH} Td=30n Trise=10n Rout=300
+AD3 QC nDD 0 0 0 x3 Q3 0 AND Vhigh={VH} Td=30n Trise=10n Rout=300
+AD4 QDD nE 0 0 0 x4 Q4 0 AND Vhigh={VH} Td=30n Trise=10n Rout=300
+AD5 QA QE 0 0 0 x5 Q5 0 AND Vhigh={VH} Td=30n Trise=10n Rout=300
+AD6 nA QB 0 0 0 x6 Q6 0 AND Vhigh={VH} Td=30n Trise=10n Rout=300
+AD7 nB QC 0 0 0 x7 Q7 0 AND Vhigh={VH} Td=30n Trise=10n Rout=300
+AD8 nC QDD 0 0 0 x8 Q8 0 AND Vhigh={VH} Td=30n Trise=10n Rout=300
+AD9 nDD QE 0 0 0 x9 Q9 0 AND Vhigh={VH} Td=30n Trise=10n Rout=300
+ACO nE 0 0 0 0 xCO CO 0 BUF Vhigh={VH} Td=30n Trise=10n Rout=300
+Rin1 CLK VSS 1G
+Rin2 RST VSS 1G
+Rin3 CINH VSS 1G
+.ends CD4017

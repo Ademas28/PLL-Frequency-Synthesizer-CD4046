@@ -1,0 +1,29 @@
+* PLL frequency synthesizer - uji netlist (N = 4 -> 8 di t = 0.25 s)
+.include pll_models.lib
+.param fref=1024 N1=4 N2=8 Tsw=0.25
+V1 VDD 0 5
+VREF REF 0 PULSE(0 5 0 100n 100n {0.5/fref} {1/fref})
+XU1 PCP PC1O DIV VCO 0 C1A C1B 0 VCOIN SFO R1N R2N PC2O REF ZEN VDD CD4046
+R1 R1N 0 15k
+R2 R2N 0 470k
+C1 C1A C1B 4.7n
+R3 PC2O VCOIN 56k
+R4 VCOIN NF 12k
+C2 NF 0 1u
+C3 VCOIN 0 47n
+XU2 Q5 Q1 DIV Q2 Q6 Q7 Q3 0 Q8 Q4 Q9 CO 0 VCO RSTN VDD CD4017
+* selektor N (meniru jumper/rotary: Q_N -> RESET)
+BSEL RSEL 0 V=if(abs(V(NSEL)-2)<0.5,V(Q2),if(abs(V(NSEL)-3)<0.5,V(Q3),if(abs(V(NSEL)-4)<0.5,V(Q4),if(abs(V(NSEL)-5)<0.5,V(Q5),if(abs(V(NSEL)-6)<0.5,V(Q6),if(abs(V(NSEL)-7)<0.5,V(Q7),if(abs(V(NSEL)-8)<0.5,V(Q8),if(abs(V(NSEL)-9)<0.5,V(Q9),0))))))))
+BNS NSEL 0 V=if(time<Tsw,N1,N2)
+RJ RSEL RSTN 1
+RPD RSTN 0 100k
+.tran 0 0.5 0 2u uic
+.meas tran tA FIND time WHEN V(VCO)=2.5 RISE=1 TD=0.225
+.meas tran tB FIND time WHEN V(VCO)=2.5 RISE=101 TD=0.225
+.meas tran fout1 PARAM 100/(tB-tA)
+.meas tran tC FIND time WHEN V(VCO)=2.5 RISE=1 TD=0.48
+.meas tran tD FIND time WHEN V(VCO)=2.5 RISE=101 TD=0.48
+.meas tran fout2 PARAM 100/(tD-tC)
+.meas tran vc1 AVG V(VCOIN) FROM 0.23 TO 0.25
+.meas tran vc2 AVG V(VCOIN) FROM 0.48 TO 0.499
+.end

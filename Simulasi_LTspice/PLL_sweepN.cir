@@ -1,0 +1,28 @@
+* PLL frequency synthesizer - sweep N = 2..10 (tabel fout vs N)
+.include pll_models.lib
+.param fref=1024
+.step param N list 2 3 4 5 6 7 8 9 10
+V1 VDD 0 5
+VREF REF 0 PULSE(0 5 0 100n 100n {0.5/fref} {1/fref})
+XU1 PCP PC1OUT DIV VCO 0 C1A C1B 0 VCOIN NC1 R1N R2N PC2OUT REF NC2 VDD CD4046
+R1 R1N 0 15k
+R2 R2N 0 470k
+C1 C1A C1B 4.7n
+R3 PC2OUT VCOIN 56k
+R4 VCOIN NF 12k
+C2 NF 0 1u
+C3 VCOIN 0 47n
+XU2 Q5 Q1 DIV Q2 Q6 Q7 Q3 0 Q8 Q4 Q9 CO 0 VCO RSTN VDD CD4017
+BSEL RSEL 0 V=if(N==2,V(Q2),if(N==3,V(Q3),if(N==4,V(Q4),if(N==5,V(Q5),if(N==6,V(Q6),if(N==7,V(Q7),if(N==8,V(Q8),if(N==9,V(Q9),0))))))))
+RJP1 RSEL RSTN 1
+RPD RSTN 0 100k
+.tran 0 0.3 0 2u uic
+.meas tran tA FIND time WHEN V(VCO)=2.5 RISE=1 TD=0.27
+.meas tran tB FIND time WHEN V(VCO)=2.5 RISE=41 TD=0.27
+.meas tran fout PARAM 40/(tB-tA)
+.meas tran ftarget PARAM N*fref
+.meas tran vcoin AVG V(VCOIN) FROM 0.27 TO 0.299
+.meas tran vpp PP V(VCOIN) FROM 0.27 TO 0.299
+* waktu lock: saat V(VCOIN) pertama kali mencapai 98% nilai akhir
+.meas tran tlock WHEN V(VCOIN)=0.98*vcoin RISE=1
+.end
